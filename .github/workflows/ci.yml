@@ -9,6 +9,8 @@ on:
 jobs:
   unit-tests-backend:
     runs-on: ubuntu-latest
+    oututs:
+      coverage: ${{ steps.test-backend.outputs.report }}
     permissions:
       contents: read
       actions: read
@@ -26,6 +28,7 @@ jobs:
         run: go install github.com/jstemmer/go-junit-report@latest 
 
       - name: Execute Backend Unit Tests
+        id: test-backend
         working-directory: ./bugtracker-backend
         run: |
           go test -json -coverprofile=coverage.out -covermode=atomic ./...
@@ -35,6 +38,10 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat coverage.txt >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
+
+          echo "report<<EOF" >> $GITHUB_OUTPUT
+          cat coverage.txt >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
 
           go test -v ./... 2>&1 | go-junit-report > test-results.xml
 
@@ -47,7 +54,6 @@ jobs:
           reporter: java-junit
 
   unit-tests-frontend:
-    needs: unit-tests-backend
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -82,3 +88,20 @@ jobs:
           name: Frontend Unit Tests Report
           path: bugtracker-frontend/test-results.xml 
           reporter: jest-junit
+
+create-coverage-commnet:
+    if: github.event_name == 'pull_request'
+    needs: [unit-tests-backend]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Create Backend Coverage Comment
+        uses: peter-evans/create-or-update-comment@v2
+        with:   
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            ## Backend Test Coverage Report
+            ```
+            ${{ needs.unit-tests-backend.outputs.coverage }}
+            ```
